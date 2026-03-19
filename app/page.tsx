@@ -1,65 +1,95 @@
 import Image from "next/image";
+import Link from "next/link";
+import { getUniversities } from "@/lib/shopify/data";
 
-export default function Home() {
+export default async function Home() {
+  let universities = [] as Awaited<ReturnType<typeof getUniversities>>;
+  let hasError = false;
+
+  try {
+    universities = await getUniversities();
+  } catch (error) {
+    hasError = true;
+    console.error("大学一覧の取得に失敗しました", error);
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen px-4 py-6 md:px-8 md:py-8">
+      <div className="mx-auto w-full max-w-6xl">
+        <div className="frame-surface rounded-2xl border border-line p-5 md:p-8">
+          <header className="mb-8 border-b border-line pb-5 md:mb-10 md:pb-6">
+            <p className="text-[11px] uppercase tracking-[0.28em] text-muted">
+              HOKUDAI CALENDAR / ARCHIVE
+            </p>
+            <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+              <h1 className="text-3xl font-semibold text-foreground md:text-4xl">
+                University Index
+              </h1>
+              <p className="max-w-xl text-xs leading-6 text-muted md:text-sm">
+                大学を選ぶと、カテゴリ別に写真ギャラリーを閲覧できます。
+              </p>
+            </div>
+          </header>
+
+          {hasError ? (
+            <div className="mb-6 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700">
+              データ取得に失敗しました。環境変数とShopify設定を確認してください。
+            </div>
+          ) : null}
+
+          {universities.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line-strong bg-surface px-6 py-12 text-center text-sm text-muted">
+              表示できる大学がありません。
+            </div>
+          ) : (
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {universities.map((university) => (
+                <li key={university.id}>
+                  <Link
+                    href={`/${university.handle}`}
+                    className="group block rounded-xl border border-line bg-surface p-3 transition duration-300"
+                  >
+                    <div className="relative h-44 overflow-hidden rounded-lg border border-line bg-background">
+                      {university.thumbnailUrl ? (
+                        <Image
+                          src={university.thumbnailUrl}
+                          alt={university.thumbnailAlt || university.name}
+                          fill
+                          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+                          className="object-cover transition duration-500 group-hover:scale-[1.03]"
+                          unoptimized
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center text-xs uppercase tracking-[0.2em] text-muted">
+                          NO THUMBNAIL
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="mt-3 overflow-hidden rounded-lg border border-line">
+                      <div className="relative px-3 py-3">
+                        <div className="pointer-events-none absolute inset-0 translate-y-full bg-black transition-transform duration-400 ease-out group-hover:translate-y-0" />
+                        <div className="relative z-10">
+                          <p className="text-[11px] uppercase tracking-[0.25em] text-muted transition-colors duration-300 group-hover:text-zinc-300">
+                            University
+                          </p>
+                          <h2 className="mt-2 text-lg font-medium text-foreground transition-colors duration-300 group-hover:text-white">
+                            {university.name || university.handle}
+                          </h2>
+                          <div className="mt-3 h-px bg-line transition-colors duration-300 group-hover:bg-zinc-500" />
+                          <p className="mt-2 text-xs text-muted transition-colors duration-300 group-hover:text-zinc-300">
+                            /{university.handle}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
