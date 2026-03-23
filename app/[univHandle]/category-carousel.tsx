@@ -188,6 +188,7 @@ export default function CategoryCarousel({
   const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
   const [selectedImage, setSelectedImage] = useState<GalleryImage | null>(null);
   const [isModalImageLoaded, setIsModalImageLoaded] = useState(false);
+  const [isMobileView, setIsMobileView] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -226,6 +227,36 @@ export default function CategoryCarousel({
 
   const clampX = useCallback((x: number) => {
     return Math.max(minXRef.current, Math.min(0, x));
+  }, []);
+
+  const getCardStep = useCallback((): number => {
+    const track = trackRef.current;
+    if (track == null) {
+      return 0;
+    }
+
+    const firstCard = track.querySelector<HTMLElement>("[data-carousel-card]");
+    if (firstCard == null) {
+      return 0;
+    }
+
+    const style = window.getComputedStyle(track);
+    const gapRaw = style.columnGap || style.gap || "0";
+    const gap = Number.parseFloat(gapRaw);
+
+    return firstCard.offsetWidth + (Number.isFinite(gap) ? gap : 0);
+  }, []);
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(max-width: 767px)");
+    const apply = () => setIsMobileView(mediaQuery.matches);
+
+    apply();
+    mediaQuery.addEventListener("change", apply);
+
+    return () => {
+      mediaQuery.removeEventListener("change", apply);
+    };
   }, []);
 
   const updateBounds = useCallback(() => {
@@ -305,16 +336,60 @@ export default function CategoryCarousel({
     }
   }, [loadMore, pageInfo.hasNextPage]);
 
+  const snapToNearestCard = useCallback((velocityX = 0) => {
+    if (!isMobileView) {
+      return;
+    }
+
+    const track = trackRef.current;
+    if (track == null) {
+      return;
+    }
+
+    const cards = track.querySelectorAll<HTMLElement>("[data-carousel-card]");
+    if (cards.length === 0) {
+      return;
+    }
+
+    const step = getCardStep();
+    if (step <= 0) {
+      return;
+    }
+
+    let index = Math.round(-xRef.current / step);
+    if (Math.abs(velocityX) > 0.35) {
+      index += velocityX < 0 ? 1 : -1;
+    }
+
+    const targetIndex = Math.max(0, Math.min(cards.length - 1, index));
+    const targetX = clampX(-(targetIndex * step));
+
+    xRef.current = targetX;
+    gsap.to(track, {
+      x: targetX,
+      duration: 0.42,
+      ease: "power3.out",
+      overwrite: "auto",
+      onUpdate: maybeLoadMore,
+    });
+  }, [clampX, getCardStep, isMobileView, maybeLoadMore]);
+
   useEffect(() => {
     updateBounds();
+    if (isMobileView) {
+      snapToNearestCard();
+    }
     maybeLoadMore();
-  }, [images.length, maybeLoadMore, updateBounds]);
+  }, [images.length, isMobileView, maybeLoadMore, snapToNearestCard, updateBounds]);
 
   useEffect(() => {
     updateBounds();
 
     const onResize = () => {
       updateBounds();
+      if (isMobileView) {
+        snapToNearestCard();
+      }
       maybeLoadMore();
     };
 
@@ -323,7 +398,7 @@ export default function CategoryCarousel({
     return () => {
       window.removeEventListener("resize", onResize);
     };
-  }, [maybeLoadMore, updateBounds]);
+  }, [isMobileView, maybeLoadMore, snapToNearestCard, updateBounds]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -444,16 +519,22 @@ export default function CategoryCarousel({
       }
 
       if (state.axis === "x") {
-        const inertialTarget = clampX(xRef.current + state.velocityX * 240);
-        xRef.current = inertialTarget;
-        gsap.to(track, {
-          x: inertialTarget,
-          duration: 0.5,
-          ease: "power3.out",
-          overwrite: "auto",
-          onUpdate: maybeLoadMore,
-        });
-        maybeLoadMore();
+        const projectedX = clampX(xRef.current + state.velocityX * 220);
+        xRef.current = projectedX;
+        gsap.set(track, { x: projectedX });
+
+        if (isMobileView) {
+          snapToNearestCard(state.velocityX);
+        } else {
+          gsap.to(track, {
+            x: projectedX,
+            duration: 0.5,
+            ease: "power3.out",
+            overwrite: "auto",
+            onUpdate: maybeLoadMore,
+          });
+          maybeLoadMore();
+        }
       }
 
       if (state.moved) {
@@ -475,7 +556,7 @@ export default function CategoryCarousel({
       viewport.removeEventListener("pointercancel", onPointerUpOrCancel);
       resetDragState();
     };
-  }, [clampX, maybeLoadMore, selectedImage]);
+  }, [clampX, isMobileView, maybeLoadMore, selectedImage, snapToNearestCard]);
 
   useEffect(() => {
     if (!selectedImage) {
@@ -513,7 +594,11 @@ export default function CategoryCarousel({
         ref={viewportRef}
         className="hide-scrollbar touch-pan-y relative overflow-hidden"
       >
-        <div ref={trackRef} className="flex w-max gap-4 md:gap-6 will-change-transform">
+        <div
+          ref={trackRef}
+          className="flex w-max gap-3 md:gap-6 will-change-transform"
+          style={isMobileView ? { paddingInline: "max(calc(50% - 7.5rem), 0px)" } : undefined}
+        >
           {images.length === 0 ? (
             <div className="min-w-full rounded-lg border border-dashed border-line-strong bg-background p-8 text-center text-sm text-muted">
               画像はまだありません。
@@ -522,7 +607,8 @@ export default function CategoryCarousel({
             images.map((image) => (
               <article
                 key={image.id}
-                className="group flex aspect-[27/25] w-72 shrink-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors duration-200 hover:border-line-strong"
+                data-carousel-card="true"
+                className="group flex aspect-[27/25] w-60 shrink-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface transition-colors duration-200 hover:border-line-strong md:w-72"
               >
                 <button
                   type="button"
@@ -532,14 +618,14 @@ export default function CategoryCarousel({
                     }
                     setSelectedImage(image);
                   }}
-                  className="block w-full flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
+                  className="block w-full flex-1 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                 >
                   <div className="relative h-full w-full overflow-hidden bg-background">
                     <Image
                       src={image.thumbnailUrl}
                       alt={image.alt || "gallery image"}
                       fill
-                      sizes="288px"
+                      sizes="(max-width: 768px) 240px, 288px"
                       className="object-cover transition duration-500 group-hover:scale-[1.025]"
                       unoptimized
                     />
